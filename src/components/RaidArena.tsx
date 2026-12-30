@@ -1,155 +1,281 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { BOSSES, BOSS_ORDER, CLASSES } from "@/lib/bosses";
+import { calculateBossHeal, calculateWorkoutDamage } from "@/lib/combat";
 import {
-  BOSSES,
-  BOSS_ORDER,
-  CLASSES,
-} from "@/lib/bosses";
-import {
-  calculateBossHeal,
-  calculateWorkoutDamage,
-} from "@/lib/combat";
-import { DEMO_WORKOUT_DECK } from "@/lib/demo-data";
-import type { BossSlug, RaidState } from "@/lib/types";
-import { HpBar } from "./HpBar";
-import {
-  Copy,
-  Check,
-  Flame,
-  RotateCcw,
-  ShieldAlert,
-  Sparkles,
-  Swords,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+  playAttackSfx,
+  playClickSfx,
+  playCritSfx,
+  playCurseSfx,
+  playVictorySfx,
+} from "@/lib/sfx";
+import type {
+  AvatarClass,
+  BattleLogEntry,
+  BossSlug,
+  RaidState,
+  WorkoutInput,
+} from "@/lib/types";
+import { BattleStage, type FloatingNumber } from "./BattleStage";
+import type { BattleVfxType } from "./BattleVfx";
+import { MoveDeck, MOVE_PRESETS } from "./MoveDeck";
+import { ShareCardModal } from "./ShareCardModal";
+import { Check, Copy, Share2, Volume2, VolumeX } from "lucide-react";
 
 interface RaidArenaProps {
   initialState: RaidState;
   isDemo?: boolean;
 }
 
-interface FloatingNumber {
-  id: number;
-  label: string;
-  color: string;
-  isCrit?: boolean;
-}
+const FLOATER_X_LANES = [-72, 0, 72, -36, 36];
+const FLOATER_Y_LANES = [24, 34, 18];
+
+const HIT_REACTIONS = [
+  "Oof. Watch the bumper plates.",
+  "Hey, that wasn't a deload.",
+  "Someone actually trained today.",
+  "Please stop adding 2.5 kg.",
+];
+
+const CRIT_REACTIONS = [
+  "A PR? That actually hurt.",
+  "Check those plates for magnets.",
+  "Impossible… progressive overload.",
+];
+
+const LEG_REACTIONS = [
+  "Wait, you actually squatted?",
+  "My upper-body aura is fading.",
+  "Not below parallel!",
+];
+
+const CHAIN_WORKOUTS_BY_CLASS: Record<AvatarClass, WorkoutInput> = {
+  warrior: MOVE_PRESETS[0].workout,
+  mage: MOVE_PRESETS[2].workout,
+  rogue: MOVE_PRESETS[3].workout,
+  cleric: {
+    id: "chain-cleric-strike",
+    title: "Mobility & Kettlebell Guard",
+    occurredAt: "2026-12-30T19:00:00Z",
+    exercises: [
+      {
+        title: "Kettlebell Goblet Squat",
+        primaryMuscleGroup: "quadriceps",
+        equipment: "kettlebell",
+        sets: [
+          { type: "normal", weightKg: 32, reps: 12 },
+          { type: "normal", weightKg: 32, reps: 12 },
+          { type: "normal", weightKg: 32, reps: 12 },
+        ],
+      },
+      {
+        title: "Farmer's Carry",
+        primaryMuscleGroup: "full_body",
+        equipment: "dumbbell",
+        sets: [
+          { type: "normal", weightKg: 40, reps: 10 },
+          { type: "normal", weightKg: 40, reps: 10 },
+          { type: "normal", weightKg: 40, reps: 10, isPR: true },
+        ],
+      },
+    ],
+  },
+};
 
 export function RaidArena({ initialState, isDemo = false }: RaidArenaProps) {
   const [raid, setRaid] = useState<RaidState>(initialState);
-  const [deckIndex, setDeckIndex] = useState(0);
+  const raidRef = useRef<RaidState>(initialState);
+  const timersRef = useRef<number[]>([]);
+  const floaterSeqRef = useRef(0);
+  const copyTimerRef = useRef<number | null>(null);
+
   const [bossAnim, setBossAnim] = useState<"idle" | "hit" | "heal">("idle");
+  const [shakeKind, setShakeKind] = useState<"none" | "light" | "crit">("none");
+  const [shakeKey, setShakeKey] = useState(0);
+  const [vfxEffect, setVfxEffect] = useState<BattleVfxType>("none");
+  const [vfxKey, setVfxKey] = useState(0);
+  const [activeHeroId, setActiveHeroId] = useState<string | null>(null);
+  const [chainStep, setChainStep] = useState(0);
+  const [isChaining, setIsChaining] = useState(false);
   const [floaters, setFloaters] = useState<FloatingNumber[]>([]);
+  const [speechText, setSpeechText] = useState(
+    BOSSES[initialState.bossSlug].taunts[0]
+  );
+  const [speechKey, setSpeechKey] = useState(1);
+
   const [copied, setCopied] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
+  const [sideTab, setSideTab] = useState<"log" | "party" | "bosses">("log");
   const [filter, setFilter] = useState<"all" | "crit" | "boss">("all");
   const [showShareModal, setShowShareModal] = useState(false);
 
+  useEffect(() => {
+    raidRef.current = raid;
+  }, [raid]);
+
+  const clearAllTimers = useCallback(() => {
+    for (const id of timersRef.current) {
+      window.clearTimeout(id);
+    }
+    timersRef.current = [];
+  }, []);
+
+  const schedule = useCallback((fn: () => void, delayMs: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, delayMs);
+    timersRef.current.push(id);
+    return id;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearAllTimers();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, [clearAllTimers]);
+
   const boss = BOSSES[raid.bossSlug];
 
-  function playTone(kind: "hit" | "crit" | "heal" | "victory") {
-    if (!soundOn || typeof window === "undefined") return;
-    try {
-      const ctx = new window.AudioContext();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = kind === "crit" ? "square" : kind === "heal" ? "sine" : "sawtooth";
-      const freq =
-        kind === "crit" ? 520 : kind === "heal" ? 390 : kind === "victory" ? 660 : 190;
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(
-        kind === "heal" || kind === "victory" ? freq * 1.45 : freq * 0.45,
-        ctx.currentTime + 0.16
-      );
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.22);
-    } catch {
-      // ignore audio errors
-    }
-  }
-
   function pushFloater(label: string, color: string, isCrit = false) {
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    setFloaters((prev) => [...prev.slice(-3), { id, label, color, isCrit }]);
-    setTimeout(() => {
+    const seq = floaterSeqRef.current++;
+    const id = Date.now() + seq;
+    const offsetX = FLOATER_X_LANES[seq % FLOATER_X_LANES.length];
+    const topPct = FLOATER_Y_LANES[seq % FLOATER_Y_LANES.length];
+    setFloaters((prev) => [
+      ...prev.slice(-4),
+      { id, label, color, isCrit, offsetX, topPct },
+    ]);
+    schedule(() => {
       setFloaters((prev) => prev.filter((item) => item.id !== id));
     }, 1250);
   }
 
-  function triggerBossAnim(kind: "hit" | "heal") {
-    setBossAnim(kind);
-    setTimeout(() => setBossAnim("idle"), kind === "hit" ? 460 : 720);
+  function updateSpeech(text: string) {
+    setSpeechText(text);
+    setSpeechKey((k) => k + 1);
   }
 
-  function handleSimulateWorkout() {
-    if (raid.status === "defeated") return;
+  function executeWorkoutAttack(params: {
+    heroId: string;
+    workout: WorkoutInput;
+    moveLabel: string;
+    comboCount?: number;
+  }): boolean {
+    const current = raidRef.current;
+    if (current.status === "defeated") return false;
 
-    const workout = DEMO_WORKOUT_DECK[deckIndex % DEMO_WORKOUT_DECK.length];
-    const actor = raid.party[0];
+    const currentBoss = BOSSES[current.bossSlug];
+    const heroIndex = Math.max(
+      0,
+      current.party.findIndex((m) => m.id === params.heroId)
+    );
+    const actor = current.party[heroIndex] ?? current.party[0];
+    if (!actor) return false;
+
     const breakdown = calculateWorkoutDamage({
-      workout,
+      workout: params.workout,
       avatarClass: actor.avatarClass,
       playerAvgVolume: 2100,
       workoutsThisWeekBefore: actor.workoutsThisWeek,
     });
 
-    const newHp = Math.max(0, raid.currentHp - breakdown.totalDamage);
+    const newHp = Math.max(0, current.currentHp - breakdown.totalDamage);
     const defeated = newHp === 0;
+    const wasAboveEnrage =
+      current.currentHp / Math.max(1, current.maxHp) > 0.3;
+    const justEnraged =
+      !defeated && wasAboveEnrage && newHp / Math.max(1, current.maxHp) <= 0.3;
     const isCrit = breakdown.prCount > 0;
 
-    setDeckIndex((idx) => idx + 1);
-    triggerBossAnim("hit");
+    setActiveHeroId(actor.id);
+    schedule(() => setActiveHeroId(null), 460);
+
+    setBossAnim("hit");
+    schedule(() => setBossAnim("idle"), 460);
+
+    setVfxEffect(isCrit ? "crit" : "attack");
+    setVfxKey((k) => k + 1);
+
+    setShakeKind(isCrit ? "crit" : "light");
+    setShakeKey((k) => k + 1);
+
     pushFloater(
       `${isCrit ? "CRIT! " : ""}-${breakdown.totalDamage}`,
-      isCrit ? "#facc15" : "#f87171",
+      isCrit ? "#f4c44e" : "#f4a4a4",
       isCrit
     );
-    playTone(defeated ? "victory" : isCrit ? "crit" : "hit");
 
+    if (soundOn) {
+      if (defeated) playVictorySfx();
+      else if (isCrit) playCritSfx();
+      else playAttackSfx();
+    }
+
+    if (justEnraged) {
+      updateSpeech("Okay, now I'm taking you seriously.");
+    } else if (breakdown.includesLegDay) {
+      updateSpeech(
+        LEG_REACTIONS[Math.floor(Math.random() * LEG_REACTIONS.length)]
+      );
+    } else if (isCrit) {
+      updateSpeech(
+        CRIT_REACTIONS[Math.floor(Math.random() * CRIT_REACTIONS.length)]
+      );
+    } else {
+      updateSpeech(
+        HIT_REACTIONS[Math.floor(Math.random() * HIT_REACTIONS.length)]
+      );
+    }
+
+    const comboPrefix = params.comboCount ? `Chain ${params.comboCount}× · ` : "";
+    const legNote = breakdown.includesLegDay ? " Leg day reset." : "";
     const message = isCrit
-      ? `${actor.displayName} used ${breakdown.topExercise}! CRITICAL HIT (${breakdown.prCount} PR) — ${breakdown.totalDamage} DMG!`
-      : `${actor.displayName} finished ${workout.title} (${breakdown.validSets} sets) — ${breakdown.totalDamage} DMG!`;
+      ? `${comboPrefix}${actor.displayName} hit ${params.moveLabel} for ${breakdown.totalDamage} damage (PR crit).${legNote}`
+      : `${comboPrefix}${actor.displayName} logged ${params.moveLabel} for ${breakdown.totalDamage} damage.${legNote}`;
 
-    const newLogs = [
+    const newLogs: BattleLogEntry[] = [
       {
-        id: `sim-${Date.now()}`,
-        eventType: (isCrit ? "crit" : "attack") as "crit" | "attack",
+        id: `atk-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        eventType: isCrit ? "crit" : "attack",
         actorName: actor.displayName,
         actorClass: actor.avatarClass,
+        heroId: actor.id,
+        comboCount: params.comboCount,
         damageDelta: -breakdown.totalDamage,
         message,
         occurredAt: new Date().toISOString(),
         exerciseTitle: breakdown.topExercise,
         prCount: breakdown.prCount,
       },
-      ...raid.logs,
+      ...current.logs,
     ];
 
     if (defeated) {
       newLogs.unshift({
         id: `vic-${Date.now()}`,
         eventType: "victory",
-        actorName: boss.name,
+        actorName: currentBoss.name,
         damageDelta: 0,
-        message: boss.victoryLine,
+        message: currentBoss.victoryLine,
         occurredAt: new Date().toISOString(),
       });
     }
 
-    setRaid({
-      ...raid,
+    const nextState: RaidState = {
+      ...current,
       currentHp: newHp,
       status: defeated ? "defeated" : "active",
-      daysSinceLegDay: breakdown.includesLegDay ? 0 : raid.daysSinceLegDay + 1,
-      party: raid.party.map((member, idx) =>
-        idx === 0
+      daysSinceLegDay: breakdown.includesLegDay
+        ? 0
+        : current.daysSinceLegDay + 1,
+      party: current.party.map((member, idx) =>
+        idx === heroIndex
           ? {
               ...member,
               totalDamage: member.totalDamage + breakdown.totalDamage,
@@ -158,69 +284,150 @@ export function RaidArena({ initialState, isDemo = false }: RaidArenaProps) {
           : member
       ),
       logs: newLogs,
+    };
+
+    raidRef.current = nextState;
+    setRaid(nextState);
+    return !defeated;
+  }
+
+  function handlePartyChainAttack() {
+    if (isChaining || raidRef.current.status === "defeated") return;
+    const heroes = raidRef.current.party.slice(0, 4);
+    if (heroes.length === 0) return;
+
+    setIsChaining(true);
+    setChainStep(0);
+
+    heroes.forEach((hero, index) => {
+      schedule(() => {
+        if (raidRef.current.status === "defeated") {
+          setChainStep(0);
+          setIsChaining(false);
+          return;
+        }
+        const step = index + 1;
+        setChainStep(step);
+        const workout = CHAIN_WORKOUTS_BY_CLASS[hero.avatarClass];
+        const stillAlive = executeWorkoutAttack({
+          heroId: hero.id,
+          workout: { ...workout, occurredAt: new Date().toISOString() },
+          moveLabel: workout.title,
+          comboCount: step,
+        });
+
+        if (!stillAlive || index === heroes.length - 1) {
+          schedule(() => {
+            setChainStep(0);
+            setIsChaining(false);
+          }, 480);
+        }
+      }, index * 520);
     });
   }
 
   function handleLegDayCurse() {
-    if (raid.status === "defeated") return;
+    if (isChaining || raidRef.current.status === "defeated") return;
+    const current = raidRef.current;
+    const currentBoss = BOSSES[current.bossSlug];
 
-    const hasCleric = raid.party.some((m) => m.avatarClass === "cleric");
+    const hasCleric = current.party.some((m) => m.avatarClass === "cleric");
     const healAmount = calculateBossHeal({
-      maxHp: raid.maxHp,
+      maxHp: current.maxHp,
       percent: 0.1,
       hasClericInParty: hasCleric,
     });
-    const newHp = Math.min(raid.maxHp, raid.currentHp + healAmount);
+    const newHp = Math.min(current.maxHp, current.currentHp + healAmount);
 
-    triggerBossAnim("heal");
-    pushFloater(`+${healAmount} HP`, "#4ade80");
-    playTone("heal");
+    setBossAnim("heal");
+    schedule(() => setBossAnim("idle"), 760);
 
-    const taunt = boss.taunts[Math.floor(Math.random() * boss.taunts.length)];
-    const clericNote = hasCleric ? " (Cleric reduced heal by 25%!)" : "";
+    setVfxEffect("heal");
+    setVfxKey((k) => k + 1);
 
-    setRaid({
-      ...raid,
+    pushFloater(`+${healAmount} HP`, "#86e3b9");
+    if (soundOn) playCurseSfx();
+
+    const taunt =
+      currentBoss.taunts[Math.floor(Math.random() * currentBoss.taunts.length)];
+    updateSpeech(taunt);
+
+    const clericNote = hasCleric ? " Cleric softened the heal by 25%." : "";
+
+    const nextState: RaidState = {
+      ...current,
       currentHp: newHp,
-      daysSinceLegDay: Math.max(5, raid.daysSinceLegDay + 1),
+      daysSinceLegDay: Math.max(5, current.daysSinceLegDay + 1),
       logs: [
         {
           id: `curse-${Date.now()}`,
           eventType: "boss_heal",
-          actorName: boss.name,
+          actorName: currentBoss.name,
           damageDelta: healAmount,
-          message: `Skipped leg day! ${boss.name} cast ${boss.curseName} (+${healAmount} HP)${clericNote} — "${taunt}"`,
+          message: `Skipped leg day — ${currentBoss.name} healed +${healAmount} HP with ${currentBoss.curseName}.${clericNote}`,
           occurredAt: new Date().toISOString(),
         },
-        ...raid.logs,
+        ...current.logs,
       ],
-    });
+    };
+
+    raidRef.current = nextState;
+    setRaid(nextState);
+  }
+
+  function resetVisualTransientState() {
+    clearAllTimers();
+    setIsChaining(false);
+    setChainStep(0);
+    setActiveHeroId(null);
+    setBossAnim("idle");
+    setShakeKind("none");
+    setVfxEffect("none");
+    setFloaters([]);
   }
 
   function handleSwitchBoss(slug: BossSlug) {
-    setRaid({
+    resetVisualTransientState();
+    if (soundOn) playClickSfx();
+
+    const targetBoss = BOSSES[slug];
+    const freshPartyLogs = initialState.logs.filter(
+      (l) => l.eventType !== "boss_taunt" && l.eventType !== "boss_heal"
+    );
+    const nextState: RaidState = {
       ...initialState,
       bossSlug: slug,
       currentHp: Math.round(initialState.maxHp * 0.72),
       status: "active",
       logs: [
         {
-          id: `spawn-${Date.now()}`,
+          id: `spawn-${slug}-${Date.now()}`,
           eventType: "boss_taunt",
-          actorName: BOSSES[slug].name,
+          actorName: targetBoss.name,
           damageDelta: 0,
-          message: `${BOSSES[slug].name} appeared! "${BOSSES[slug].taunts[0]}"`,
+          message: `New boss spawned: ${targetBoss.name} — "${targetBoss.taunts[0]}"`,
           occurredAt: new Date().toISOString(),
         },
-        ...initialState.logs.slice(0, 3),
+        ...freshPartyLogs.slice(0, 2),
       ],
-    });
+    };
+    raidRef.current = nextState;
+    setRaid(nextState);
+    updateSpeech(targetBoss.taunts[0]);
+  }
+
+  function handleNextBoss() {
+    const idx = BOSS_ORDER.indexOf(raid.bossSlug);
+    const nextSlug = BOSS_ORDER[(idx + 1) % BOSS_ORDER.length];
+    handleSwitchBoss(nextSlug);
   }
 
   function handleReset() {
+    resetVisualTransientState();
+    if (soundOn) playClickSfx();
+    raidRef.current = initialState;
     setRaid(initialState);
-    setDeckIndex(0);
-    setBossAnim("idle");
+    updateSpeech(BOSSES[initialState.bossSlug].taunts[0]);
   }
 
   async function handleCopyInvite() {
@@ -231,374 +438,362 @@ export function RaidArena({ initialState, isDemo = false }: RaidArenaProps) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1800);
     } catch {
       // ignore clipboard errors
     }
   }
 
   const visibleLogs = raid.logs.filter((log) => {
-    if (filter === "crit") return log.eventType === "crit" || log.eventType === "victory";
-    if (filter === "boss") return log.eventType === "boss_heal" || log.eventType === "boss_taunt";
+    if (filter === "crit") {
+      return log.eventType === "crit" || log.eventType === "victory";
+    }
+    if (filter === "boss") {
+      return log.eventType === "boss_heal" || log.eventType === "boss_taunt";
+    }
     return true;
   });
 
-  const sortedParty = [...raid.party].sort((a, b) => b.totalDamage - a.totalDamage);
+  const sortedParty = useMemo(
+    () => [...raid.party].sort((a, b) => b.totalDamage - a.totalDamage),
+    [raid.party]
+  );
   const topContributor = sortedParty[0];
 
+  const totalDamageDealt = useMemo(
+    () => raid.party.reduce((sum, m) => sum + m.totalDamage, 0),
+    [raid.party]
+  );
+
+  const totalTurns = useMemo(
+    () =>
+      raid.logs.filter((l) => l.eventType === "attack" || l.eventType === "crit")
+        .length,
+    [raid.logs]
+  );
+
+  const highestHit = useMemo(() => {
+    const hits = raid.logs
+      .filter((l) => l.damageDelta < 0)
+      .map((l) => Math.abs(l.damageDelta));
+    return hits.length > 0 ? Math.max(...hits) : 0;
+  }, [raid.logs]);
+
+  const bossTaunt = boss.taunts[0];
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
-      {/* Top Bar */}
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5">
+      {/* Quiet, minimal top bar */}
+      <header className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="font-pixel text-sm text-amber-300 hover:text-amber-200 sm:text-base"
+            className="font-pixel text-xs tracking-tight text-[#f4efe6] transition hover:text-[#e5a93c] sm:text-sm"
           >
             HEVY RAID
           </Link>
           {isDemo && (
-            <span className="border-2 border-amber-400 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-300">
-              DEMO MODE
+            <span className="rounded-full bg-[#e5a93c]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#e5a93c]">
+              Demo
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setSoundOn((prev) => !prev)}
-            className="pixel-btn flex items-center gap-1.5 bg-slate-800 px-3 py-1.5 text-xs text-slate-200"
-            title="Toggle 8-bit sound"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              if (next) playClickSfx();
+            }}
+            className="btn-secondary flex h-9 items-center gap-1.5 px-2.5 text-xs text-[#c9c2d1]"
+            title="Toggle sound effects"
+            aria-label={soundOn ? "Mute sound effects" : "Enable sound effects"}
           >
-            {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-            {soundOn ? "SFX ON" : "SFX OFF"}
+            {soundOn ? (
+              <Volume2 className="h-3.5 w-3.5 text-[#34b37a]" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5 text-[#9e96a8]" />
+            )}
+            <span className="hidden sm:inline">{soundOn ? "Sound" : "Muted"}</span>
           </button>
 
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="pixel-btn flex items-center gap-1.5 bg-indigo-600 px-3 py-1.5 text-xs text-white"
+            className="btn-secondary flex h-9 items-center gap-1.5 px-3 text-xs"
           >
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? "COPIED!" : "INVITE PARTY"}
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-[#34b37a]" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            <span>{copied ? "Copied" : "Invite"}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowShareModal(true)}
-            className="pixel-btn flex items-center gap-1.5 bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+            className="btn-secondary flex h-9 items-center gap-1.5 px-3 text-xs"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            SHARE CARD
+            <Share2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Share card</span>
           </button>
         </div>
       </header>
 
-      {/* Main Grid */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Boss Arena */}
-        <section className="pixel-panel p-4 sm:p-6 lg:col-span-7">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="text-[11px] uppercase tracking-widest text-slate-400">
-                Weekly Boss • Party: {raid.partyName}
-              </p>
-              <h1 className="font-pixel mt-1 text-base text-white sm:text-xl">
-                {boss.name}
-              </h1>
-              <p className="text-xs text-amber-300">{boss.title}</p>
-            </div>
+      {/* Main layout: Game stage first, ONE calm tabbed side panel */}
+      <div className="grid gap-4 lg:grid-cols-12 lg:items-start">
+        <div className="flex min-w-0 flex-col gap-3.5 lg:col-span-8">
+          <BattleStage
+            raid={raid}
+            bossAnim={bossAnim}
+            shakeKind={shakeKind}
+            shakeKey={shakeKey}
+            vfxEffect={vfxEffect}
+            vfxKey={vfxKey}
+            activeHeroId={activeHeroId}
+            speechText={speechText}
+            speechKey={speechKey}
+            chainStep={chainStep}
+            floaters={floaters}
+            totalDamageDealt={totalDamageDealt}
+            totalTurns={totalTurns}
+            mvp={topContributor}
+            onNextBoss={handleNextBoss}
+            onFightAgain={handleReset}
+          />
 
-            <div className="flex items-center gap-2 border-2 border-slate-600 bg-slate-950/70 px-2.5 py-1.5 text-[11px]">
-              <Flame
-                className={`h-3.5 w-3.5 ${
-                  raid.daysSinceLegDay >= 4 ? "text-red-400" : "text-emerald-400"
+          <MoveDeck
+            party={raid.party}
+            disabled={raid.status === "defeated" || isChaining}
+            isChaining={isChaining}
+            onExecuteWorkout={({ heroId, workout, moveLabel }) =>
+              executeWorkoutAttack({ heroId, workout, moveLabel })
+            }
+            onPartyChainAttack={handlePartyChainAttack}
+            onLegDayCurse={handleLegDayCurse}
+            onReset={handleReset}
+            isDemo={isDemo}
+          />
+        </div>
+
+        {/* Single calm tabbed side panel (eliminates 3 duplicate boxes!) */}
+        <aside className="surface-card flex min-w-0 flex-col lg:col-span-4">
+          <div
+            className="flex border-b border-[#f4efe6]/8 px-2 pt-2"
+            role="tablist"
+            aria-label="Raid details"
+          >
+            {(
+              isDemo
+                ? ([
+                    { id: "log", label: "Log" },
+                    { id: "party", label: `Party (${raid.party.length})` },
+                    { id: "bosses", label: "Bosses" },
+                  ] as Array<{ id: "log" | "party" | "bosses"; label: string }>)
+                : ([
+                    { id: "log", label: "Log" },
+                    { id: "party", label: `Party (${raid.party.length})` },
+                  ] as Array<{ id: "log" | "party" | "bosses"; label: string }>)
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={sideTab === t.id}
+                onClick={() => {
+                  setSideTab(t.id);
+                  if (soundOn) playClickSfx();
+                }}
+                className={`border-b-2 px-3 pb-2.5 pt-1.5 text-xs font-medium transition ${
+                  sideTab === t.id
+                    ? "border-[#e5a93c] text-[#f4efe6]"
+                    : "border-transparent text-[#9e96a8] hover:text-[#f4efe6]"
                 }`}
-              />
-              <span>
-                Leg Day:{" "}
-                <strong
-                  className={
-                    raid.daysSinceLegDay >= 4 ? "text-red-400" : "text-emerald-400"
-                  }
-                >
-                  {raid.daysSinceLegDay === 0
-                    ? "DONE TODAY!"
-                    : `${raid.daysSinceLegDay}d ago`}
-                </strong>
-              </span>
-            </div>
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
-          <HpBar current={raid.currentHp} max={raid.maxHp} accentColor={boss.accentColor} />
+          <div className="p-4">
+            {/* TAB: Battle Log */}
+            {sideTab === "log" && (
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#9e96a8]">Recent turns</span>
+                  <div className="flex gap-1">
+                    {(["all", "crit", "boss"] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => {
+                          setFilter(tab);
+                          if (soundOn) playClickSfx();
+                        }}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium capitalize transition ${
+                          filter === tab
+                            ? "bg-[#f4efe6]/12 text-[#f4efe6]"
+                            : "text-[#9e96a8] hover:text-[#f4efe6]"
+                        }`}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-          {/* Boss Sprite Stage */}
-          <div className="relative my-5 flex min-h-[290px] items-center justify-center overflow-hidden border-[3px] border-slate-700 bg-[#111124] p-4 sm:min-h-[340px]">
-            {/* Floating damage / heal numbers */}
-            {floaters.map((f) => (
-              <span
-                key={f.id}
-                className={`animate-damage-float font-pixel pointer-events-none absolute left-1/2 top-1/3 z-20 whitespace-nowrap drop-shadow-[0_4px_0_#000] ${
-                  f.isCrit ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl"
-                }`}
-                style={{ color: f.color }}
-              >
-                {f.label}
-              </span>
-            ))}
-
-            <img
-              src={boss.spritePath}
-              alt={boss.name}
-              className={`pixel-sprite h-64 w-64 object-contain sm:h-72 sm:w-72 ${
-                raid.status === "defeated"
-                  ? "scale-95 opacity-35 grayscale"
-                  : bossAnim === "hit"
-                  ? "animate-boss-hit"
-                  : bossAnim === "heal"
-                  ? "animate-boss-heal"
-                  : "animate-boss-idle"
-              }`}
-            />
-
-            {raid.status === "defeated" && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950/75 p-4 text-center">
-                <p className="font-pixel text-xl text-amber-300 sm:text-2xl">
-                  VICTORY!
-                </p>
-                <p className="mt-3 max-w-md text-xs text-slate-200 sm:text-sm">
-                  {boss.victoryLine}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="pixel-btn mt-5 flex items-center gap-2 bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  FIGHT AGAIN
-                </button>
+                <div className="flex max-h-[470px] flex-col divide-y divide-[#f4efe6]/6 overflow-y-auto pr-1">
+                  {visibleLogs.map((log) => (
+                    <div key={log.id} className="py-2.5 first:pt-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[13px] leading-relaxed text-[#ded8ce]">
+                          {log.message}
+                        </p>
+                        {log.damageDelta !== 0 && (
+                          <span
+                            className={`shrink-0 text-xs font-semibold tabular-nums ${
+                              log.eventType === "crit"
+                                ? "text-[#e5a93c]"
+                                : log.damageDelta > 0
+                                ? "text-[#f29191]"
+                                : "text-[#86e3b9]"
+                            }`}
+                          >
+                            {log.damageDelta > 0
+                              ? `+${log.damageDelta}`
+                              : log.damageDelta}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {visibleLogs.length === 0 && (
+                    <p className="py-8 text-center text-xs text-[#9e96a8]">
+                      Nothing here yet.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
-          </div>
 
-          {/* Action Controls */}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleSimulateWorkout}
-              disabled={raid.status === "defeated"}
-              className="pixel-btn flex flex-1 items-center justify-center gap-2 bg-emerald-500 px-4 py-3 text-xs font-bold uppercase text-slate-950 disabled:opacity-50 sm:text-sm"
-            >
-              <Swords className="h-4 w-4" />
-              {isDemo ? "Simulate Workout" : "Sync Hevy Workouts"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLegDayCurse}
-              disabled={raid.status === "defeated"}
-              className="pixel-btn flex items-center justify-center gap-2 bg-rose-600 px-4 py-3 text-xs font-bold uppercase text-white disabled:opacity-50"
-            >
-              <ShieldAlert className="h-4 w-4" />
-              Leg Day Curse
-            </button>
-
-            {isDemo && (
-              <button
-                type="button"
-                onClick={handleReset}
-                className="pixel-btn bg-slate-700 px-3 py-3 text-xs text-slate-200"
-                title="Reset demo raid"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
+            {/* TAB: Party */}
+            {sideTab === "party" && (
+              <div className="flex flex-col gap-3">
+                <p className="text-xs text-[#9e96a8]">
+                  {raid.partyName} · {raid.party.length} of 10 lifters
+                </p>
+                {sortedParty.map((member) => {
+                  const cls = CLASSES[member.avatarClass];
+                  const sharePct =
+                    totalDamageDealt > 0
+                      ? Math.round((member.totalDamage / totalDamageDealt) * 100)
+                      : 0;
+                  return (
+                    <div key={member.id} className="flex items-center gap-3">
+                      <img
+                        src={cls.spritePath}
+                        alt={cls.label}
+                        className="pixel-sprite h-11 w-10 shrink-0 rounded-md bg-[#110f14] object-contain p-0.5"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className="truncate text-sm font-medium text-[#f4efe6]">
+                            {member.displayName}
+                            {member.isYou ? (
+                              <span className="ml-1.5 text-xs font-normal text-[#9e96a8]">
+                                you
+                              </span>
+                            ) : null}
+                          </p>
+                          <span className="text-xs font-semibold tabular-nums text-[#f4efe6]">
+                            {member.totalDamage.toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#9e96a8]">
+                          {cls.label} · {member.workoutsThisWeek}{" "}
+                          {member.workoutsThisWeek === 1
+                            ? "workout"
+                            : "workouts"}
+                        </p>
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${sharePct}%`,
+                              backgroundColor: member.isYou
+                                ? "#e5a93c"
+                                : "rgba(244,239,230,0.45)",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
-          </div>
 
-          {/* Boss Switcher for Demo / Preview */}
-          {isDemo && (
-            <div className="mt-5 border-t-2 border-slate-700 pt-4">
-              <p className="mb-2 text-[10px] uppercase tracking-widest text-slate-400">
-                Preview Weekly Boss Roster
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {/* TAB: Bosses */}
+            {sideTab === "bosses" && isDemo && (
+              <div className="flex flex-col gap-2">
+                <p className="mb-1 text-xs text-[#9e96a8]">
+                  Preview weekly rotation bosses
+                </p>
                 {BOSS_ORDER.map((slug) => {
+                  const def = BOSSES[slug];
                   const active = slug === raid.bossSlug;
                   return (
                     <button
                       key={slug}
                       type="button"
                       onClick={() => handleSwitchBoss(slug)}
-                      className={`border-2 px-2 py-2 text-[10px] uppercase transition ${
+                      className={`flex items-center gap-3 rounded-lg border p-2.5 text-left transition ${
                         active
-                          ? "border-amber-400 bg-amber-400/20 text-amber-200"
-                          : "border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500"
+                          ? "border-[#e5a93c]/60 bg-[#e5a93c]/10"
+                          : "border-[#f4efe6]/8 bg-[#211d28]/50 hover:border-[#f4efe6]/22"
                       }`}
                     >
-                      {BOSSES[slug].name}
+                      <img
+                        src={def.spritePath}
+                        alt={def.name}
+                        className="pixel-sprite h-12 w-12 shrink-0 object-contain"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#f4efe6]">
+                          {def.name}
+                        </p>
+                        <p className="truncate text-xs text-[#9e96a8]">
+                          {def.title}
+                        </p>
+                      </div>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
-        </section>
-
-        {/* Right: Battle Log & Party */}
-        <div className="flex flex-col gap-6 lg:col-span-5">
-          {/* Battle Log */}
-          <section className="pixel-panel flex flex-col p-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="font-pixel text-xs text-amber-300">BATTLE LOG</h2>
-              <div className="flex gap-1 text-[10px]">
-                {(["all", "crit", "boss"] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setFilter(tab)}
-                    className={`border px-2 py-0.5 uppercase ${
-                      filter === tab
-                        ? "border-amber-400 bg-amber-400/20 text-amber-200"
-                        : "border-slate-700 bg-slate-900 text-slate-400"
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex max-h-64 flex-col gap-2 overflow-y-auto pr-1">
-              {visibleLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className={`border-l-4 p-2.5 text-xs leading-relaxed ${
-                    log.eventType === "crit"
-                      ? "border-amber-400 bg-amber-500/10 text-amber-100"
-                      : log.eventType === "boss_heal"
-                      ? "border-rose-500 bg-rose-500/10 text-rose-100"
-                      : log.eventType === "victory"
-                      ? "border-emerald-400 bg-emerald-500/15 text-emerald-100"
-                      : log.eventType === "boss_taunt"
-                      ? "border-purple-400 bg-purple-500/10 text-purple-100"
-                      : "border-slate-500 bg-slate-900/80 text-slate-200"
-                  }`}
-                >
-                  <p>{log.message}</p>
-                </div>
-              ))}
-              {visibleLogs.length === 0 && (
-                <p className="py-6 text-center text-xs text-slate-500">
-                  No events in this filter yet.
-                </p>
-              )}
-            </div>
-          </section>
-
-          {/* Party Roster */}
-          <section className="pixel-panel p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-pixel text-xs text-amber-300">
-                PARTY ({raid.party.length}/10)
-              </h2>
-              <span className="text-[10px] uppercase text-slate-400">
-                Weekly DMG
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              {sortedParty.map((member, index) => {
-                const cls = CLASSES[member.avatarClass];
-                return (
-                  <div
-                    key={member.id}
-                    className={`flex items-center justify-between border-2 px-3 py-2 ${
-                      member.isYou
-                        ? "border-amber-400/70 bg-amber-400/10"
-                        : "border-slate-700 bg-slate-900/80"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-lg">{cls.icon}</span>
-                      <div>
-                        <p className="text-xs font-bold text-white">
-                          {index === 0 ? "👑 " : ""}
-                          {member.displayName}
-                          {member.isYou ? " (YOU)" : ""}
-                        </p>
-                        <p
-                          className="text-[10px] uppercase"
-                          style={{ color: cls.color }}
-                        >
-                          {cls.label} • {member.workoutsThisWeek} workouts
-                        </p>
-                      </div>
-                    </div>
-                    <span className="font-pixel text-[11px] tabular-nums text-emerald-300">
-                      {member.totalDamage.toLocaleString()}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
+            )}
+          </div>
+        </aside>
       </div>
 
-      {/* Share Card Modal */}
       {showShareModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="pixel-panel w-full max-w-md p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-pixel text-xs text-amber-300">
-                RAID SHARE CARD
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowShareModal(false)}
-                className="text-xs text-slate-400 hover:text-white"
-              >
-                [CLOSE]
-              </button>
-            </div>
-
-            <div className="border-[3px] border-amber-400 bg-[#111124] p-4 text-center">
-              <p className="font-pixel text-[10px] text-amber-300">
-                HEVY RAID • {raid.partyName.toUpperCase()}
-              </p>
-              <img
-                src={boss.spritePath}
-                alt={boss.name}
-                className="pixel-sprite mx-auto my-3 h-36 w-36 object-contain"
-              />
-              <p className="font-pixel text-sm text-white">{boss.name}</p>
-              <p className="mt-1 text-xs text-slate-300">
-                HP Remaining: {raid.currentHp.toLocaleString()} /{" "}
-                {raid.maxHp.toLocaleString()}
-              </p>
-              {topContributor && (
-                <p className="mt-2 text-xs text-emerald-300">
-                  MVP: {topContributor.displayName} ({topContributor.totalDamage.toLocaleString()} DMG)
-                </p>
-              )}
-              <p className="mt-3 text-[10px] uppercase text-slate-400">
-                Invite code: {raid.inviteCode}
-              </p>
-            </div>
-
-            <p className="mt-3 text-center text-[11px] text-slate-400">
-              Screenshot or share your invite link to recruit friends on Discord & Reddit!
-            </p>
-            <button
-              type="button"
-              onClick={handleCopyInvite}
-              className="pixel-btn mt-3 w-full bg-indigo-600 py-2.5 text-xs font-bold uppercase text-white"
-            >
-              {copied ? "INVITE LINK COPIED!" : "COPY INVITE LINK"}
-            </button>
-          </div>
-        </div>
+        <ShareCardModal
+          raid={raid}
+          mvp={topContributor}
+          highestHit={highestHit}
+          bossTaunt={bossTaunt}
+          copied={copied}
+          onCopyInvite={handleCopyInvite}
+          onClose={() => setShowShareModal(false)}
+        />
       )}
     </div>
   );

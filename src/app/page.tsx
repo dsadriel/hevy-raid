@@ -1,142 +1,188 @@
 import Link from "next/link";
 import { BOSSES, CLASSES } from "@/lib/bosses";
-import { Swords, Users, ShieldAlert, Zap } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 export default function HomePage() {
   const heroBoss = BOSSES.lord_plateau;
+  const heroWarrior = CLASSES.warrior;
   const classList = Object.values(CLASSES);
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:py-14">
-      {/* Nav */}
-      <nav className="mb-10 flex items-center justify-between">
-        <span className="font-pixel text-sm text-amber-300 sm:text-base">
+    <main className="mx-auto max-w-6xl px-5 py-7 sm:px-8 sm:py-10">
+      {/* Quiet Header */}
+      <nav className="mb-12 flex items-center justify-between sm:mb-16">
+        <span className="font-pixel text-xs tracking-tight text-[#f4efe6] sm:text-sm">
           HEVY RAID
         </span>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-5">
           <Link
             href="/demo"
-            className="text-xs uppercase text-slate-300 hover:text-amber-300"
+            className="text-sm font-medium text-[#c9c2d1] transition hover:text-[#f4efe6]"
           >
             Demo
           </Link>
           <a
             href="/api/auth/hevy/login"
-            className="pixel-btn bg-amber-400 px-3 py-1.5 text-xs font-bold uppercase text-slate-950"
+            className="btn-secondary px-3.5 py-2 text-sm"
           >
             Connect Hevy
           </a>
         </div>
       </nav>
 
-      {/* Hero */}
-      <section className="grid items-center gap-8 lg:grid-cols-12">
-        <div className="lg:col-span-7">
-          <span className="inline-block border-2 border-purple-400 bg-purple-500/15 px-2.5 py-1 text-[10px] uppercase tracking-wider text-purple-200">
-            Built for Hevy Labs • 16-Bit RPG
-          </span>
-          <h1 className="font-pixel mt-4 text-2xl leading-relaxed text-white sm:text-4xl sm:leading-snug">
-            Turn every Hevy workout into{" "}
-            <span className="text-amber-300">boss damage.</span>
+      {/* Editorial Asymmetric Hero */}
+      <section className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-6">
+          <h1 className="text-4xl font-bold leading-[1.1] tracking-tight text-[#f4efe6] sm:text-5xl">
+            Turn your Hevy workouts into weekly boss raids.
           </h1>
-          <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-            Connect your Hevy account, get your RPG class, and raid weekly
-            16-bit gym bosses solo or with up to 10 friends. Hit PRs for{" "}
-            <strong className="text-amber-300">CRITICAL HITS</strong> — skip leg
-            day and the boss heals.
+          <p className="mt-5 max-w-md text-base leading-relaxed text-[#a8a0b2]">
+            Log your lifts like normal. Every set chips away at a 16-bit dungeon
+            boss, PRs land critical hits, and skipping leg day heals the enemy.
           </p>
 
-          <div className="mt-7 flex flex-wrap gap-4">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               href="/demo"
-              className="pixel-btn flex items-center gap-2 bg-emerald-500 px-5 py-3 text-xs font-bold uppercase text-slate-950 sm:text-sm"
+              className="btn-primary inline-flex h-11 items-center gap-2 px-5 text-sm"
             >
-              <Swords className="h-4 w-4" />
-              Try Demo Raid
+              Play live demo
+              <ArrowRight className="h-4 w-4" />
             </Link>
             <a
               href="/api/auth/hevy/login"
-              className="pixel-btn flex items-center gap-2 bg-indigo-600 px-5 py-3 text-xs font-bold uppercase text-white sm:text-sm"
+              className="btn-secondary inline-flex h-11 items-center px-5 text-sm"
             >
-              <Zap className="h-4 w-4" />
-              Connect Hevy OAuth
+              Connect your Hevy
             </a>
           </div>
 
-          <p className="mt-4 text-[11px] text-slate-400">
-            Read-only Hevy API access. Zero AI training on your workouts.
+          <p className="mt-5 text-xs text-[#7c7487]">
+            Read-only Hevy access. Solo or up to 10 friends in a party.
           </p>
         </div>
 
-        <div className="pixel-panel p-5 lg:col-span-5">
-          <div className="mb-2 flex items-center justify-between text-[10px] uppercase">
-            <span className="font-pixel text-amber-300">{heroBoss.name}</span>
-            <span className="text-rose-400">1,840 / 5,000 HP</span>
-          </div>
-          <div className="mb-4 h-4 w-full border-2 border-slate-300 bg-slate-950">
-            <div className="h-full w-[37%] bg-red-500" />
-          </div>
-          <div className="flex justify-center border-2 border-slate-700 bg-[#111124] py-4">
-            <img
-              src={heroBoss.spritePath}
-              alt={heroBoss.name}
-              className="pixel-sprite animate-boss-idle h-56 w-56 object-contain"
-            />
-          </div>
-          <p className="mt-3 border-l-4 border-amber-400 bg-amber-500/10 p-2 text-xs text-amber-100">
-            Alex used Incline Bench! CRITICAL HIT (PR) — 420 DMG!
-          </p>
-        </div>
-      </section>
+        {/* Clean Arena Preview */}
+        <div className="lg:col-span-6">
+          <Link
+            href="/demo"
+            className="group block overflow-hidden rounded-xl border border-[#f4efe6]/12 bg-[#110f14] shadow-2xl transition hover:border-[#e5a93c]/40"
+          >
+            <div
+              className="relative flex min-h-[300px] flex-col justify-between bg-cover bg-center p-4 sm:min-h-[330px] sm:p-5"
+              style={{ backgroundImage: "url('/arena/gym_dungeon.jpg')" }}
+            >
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(12,10,16,0.62)_100%)]" />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#0e0c12]/88 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0e0c12]/90 to-transparent" />
+              <div className="scanlines absolute inset-0 opacity-15" />
 
-      {/* Feature Pillars */}
-      <section className="mt-14 grid gap-5 md:grid-cols-3">
-        <div className="pixel-panel p-5">
-          <Swords className="mb-3 h-6 w-6 text-emerald-400" />
-          <h2 className="font-pixel text-xs text-white">FAIR HYBRID DMG</h2>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            Combines valid sets, volume relative to your own average, class
-            bonuses, and PR crits—so beginners and pros both carry the party.
-          </p>
-        </div>
-        <div className="pixel-panel p-5">
-          <Users className="mb-3 h-6 w-6 text-indigo-400" />
-          <h2 className="font-pixel text-xs text-white">SOLO OR 10-LIFTER PARTY</h2>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            Start fighting immediately solo, then send an invite link to rally
-            up to 9 friends against scaled weekly bosses.
-          </p>
-        </div>
-        <div className="pixel-panel p-5">
-          <ShieldAlert className="mb-3 h-6 w-6 text-rose-400" />
-          <h2 className="font-pixel text-xs text-white">LEG DAY CURSE</h2>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            Skip legs for 5 days and The Skipper of Legs heals +10% HP with a
-            roast in your battle log. Clerics soften the blow!
-          </p>
-        </div>
-      </section>
-
-      {/* Classes */}
-      <section className="mt-14">
-        <h2 className="font-pixel mb-5 text-sm text-amber-300">
-          AUTO-ASSIGNED CLASSES
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {classList.map((cls) => (
-            <div key={cls.id} className="pixel-panel p-4">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">{cls.icon}</span>
-                <span
-                  className="font-pixel text-xs"
-                  style={{ color: cls.color }}
-                >
-                  {cls.label.toUpperCase()}
-                </span>
+              <div className="relative z-20">
+                <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                  <span className="font-pixel text-[10px] text-[#f4efe6]">
+                    {heroBoss.name}
+                  </span>
+                  <span className="font-pixel text-[9px] tabular-nums text-[#d6cfc4]">
+                    1,840 / 5,000
+                  </span>
+                </div>
+                <div className="h-3 w-full overflow-hidden rounded-full bg-black/70 ring-1 ring-white/20">
+                  <div className="h-full w-[37%] bg-[#dc4c4c]" />
+                </div>
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-slate-300">
-                {cls.bonusDescription}
-              </p>
+
+              <div className="relative z-20 mt-4 flex items-end justify-around gap-3">
+                <div className="flex flex-col items-center">
+                  <img
+                    src={heroWarrior.spritePath}
+                    alt="Warrior hero"
+                    className="pixel-sprite h-28 w-auto object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.75)] transition-transform group-hover:-translate-y-1 sm:h-32"
+                  />
+                  <span className="mt-1 text-xs font-medium text-[#d6cfc4]">
+                    Alex
+                  </span>
+                </div>
+
+                <div className="flex flex-col items-center">
+                  <div className="relative z-20 mb-2.5 w-fit max-w-[200px] rounded-lg bg-[#f6efe0] px-3 py-1 text-center text-xs font-medium text-[#1c1822] shadow-lg">
+                    Add 2.5 kg if you dare.
+                    <div className="pointer-events-none absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-[#f6efe0]" />
+                  </div>
+                  <img
+                    src={heroBoss.spritePath}
+                    alt={heroBoss.name}
+                    className="pixel-sprite animate-boss-idle h-32 w-auto object-contain drop-shadow-[0_12px_18px_rgba(0,0,0,0.75)] sm:h-36"
+                  />
+                </div>
+              </div>
+            </div>
+          </Link>
+        </div>
+      </section>
+
+      {/* Editorial 3-step explanation (no boxed icon cards) */}
+      <section className="mt-20 grid gap-8 border-t border-[#f4efe6]/10 pt-12 md:grid-cols-3">
+        <div>
+          <p className="text-xs font-semibold text-[#e5a93c]">01</p>
+          <h2 className="mt-2 text-base font-semibold text-[#f4efe6]">
+            Fair damage for every lifter
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#9e96a8]">
+            Damage scales with valid sets, volume against your own average, and
+            PR crits—so beginners pull real weight next to veterans.
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-[#e5a93c]">02</p>
+          <h2 className="mt-2 text-base font-semibold text-[#f4efe6]">
+            Built for small gym crews
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#9e96a8]">
+            Start solo right away or share one invite link with up to nine
+            friends. Boss HP scales cleanly with your party size.
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-[#e5a93c]">03</p>
+          <h2 className="mt-2 text-base font-semibold text-[#f4efe6]">
+            Don&apos;t skip leg day
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#9e96a8]">
+            Go five days without squats or hamstrings and the boss casts Chicken
+            Legs Curse to heal back 10% HP.
+          </p>
+        </div>
+      </section>
+
+      {/* Compact 4-class sprite strip */}
+      <section className="mt-16 border-t border-[#f4efe6]/10 pt-12">
+        <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold text-[#f4efe6]">
+            Four classes, assigned automatically
+          </h2>
+          <p className="text-sm text-[#9e96a8]">
+            Based on your last 30 days in Hevy
+          </p>
+        </div>
+
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {classList.map((cls) => (
+            <div key={cls.id} className="flex items-start gap-3.5">
+              <div className="flex h-16 w-14 shrink-0 items-end justify-center rounded-lg bg-[#19161f] p-1">
+                <img
+                  src={cls.spritePath}
+                  alt={cls.label}
+                  className="pixel-sprite h-14 w-auto object-contain"
+                />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-[#f4efe6]">
+                  {cls.label}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#9e96a8]">
+                  {cls.bonusDescription}
+                </p>
+              </div>
             </div>
           ))}
         </div>

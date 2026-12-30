@@ -1,38 +1,93 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 interface HpBarProps {
   current: number;
   max: number;
   accentColor?: string;
+  compact?: boolean;
 }
 
-export function HpBar({ current, max, accentColor = "#ef4444" }: HpBarProps) {
+export function HpBar({
+  current,
+  max,
+  accentColor = "#dc4c4c",
+  compact = false,
+}: HpBarProps) {
   const safeMax = Math.max(1, max);
   const clamped = Math.max(0, Math.min(safeMax, current));
   const pct = (clamped / safeMax) * 100;
+  const isEnraged = clamped > 0 && clamped / safeMax <= 0.3;
 
-  const barColor =
-    pct <= 25 ? "#f43f5e" : pct <= 55 ? "#f59e0b" : accentColor;
+  const [ghostPct, setGhostPct] = useState(pct);
+
+  useEffect(() => {
+    if (pct >= ghostPct) {
+      setGhostPct(pct);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setGhostPct(pct);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [pct, ghostPct]);
+
+  const barColor = isEnraged ? "#dc4c4c" : accentColor;
 
   return (
     <div className="w-full">
-      <div className="mb-1.5 flex items-center justify-between text-xs uppercase tracking-wider text-slate-200">
-        <span className="font-pixel text-[10px] text-amber-300">BOSS HP</span>
-        <span className="font-pixel text-[10px] tabular-nums">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-medium text-[#d6cfc4]">
+            Boss HP
+          </span>
+          {isEnraged && (
+            <span className="animate-enrage-pulse rounded bg-[#dc4c4c]/90 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-white">
+              Enraged
+            </span>
+          )}
+        </div>
+        <span
+          className={`font-pixel tabular-nums text-[#f4efe6] drop-shadow-[0_1px_0_rgba(0,0,0,0.85)] ${
+            compact ? "text-[9px]" : "text-[10px]"
+          }`}
+        >
           {clamped.toLocaleString()} / {safeMax.toLocaleString()}
         </span>
       </div>
-      <div className="relative h-6 w-full overflow-hidden border-[3px] border-slate-300 bg-slate-950 shadow-[inset_0_3px_0_rgba(0,0,0,0.7)]">
+
+      <div
+        className={`relative w-full overflow-hidden rounded-full bg-black/70 ring-1 ${
+          isEnraged ? "ring-[#dc4c4c]/70" : "ring-white/20"
+        } ${compact ? "h-3.5" : "h-4"}`}
+      >
+        {/* Ghost Drain Bar */}
         <div
-          className="h-full transition-all duration-500 ease-out"
+          className="absolute inset-y-0 left-0 bg-[#f4efe6]/75 transition-[width] duration-700 ease-out"
+          style={{ width: `${ghostPct}%` }}
+        />
+
+        {/* Active HP Fill */}
+        <div
+          className="relative h-full transition-[width] duration-200 ease-out"
           style={{
             width: `${pct}%`,
             backgroundColor: barColor,
-            boxShadow:
-              "inset 0 4px 0 rgba(255,255,255,0.3), inset 0 -4px 0 rgba(0,0,0,0.3)",
+            boxShadow: "inset 0 2px 0 rgba(255,255,255,0.22)",
           }}
         />
-        <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0,transparent_18px,rgba(0,0,0,0.18)_18px,rgba(0,0,0,0.18)_20px)]" />
+
+        {/* Subtle 25% markers */}
+        <div className="pointer-events-none absolute inset-0">
+          {[25, 50, 75].map((mark) => (
+            <div
+              key={mark}
+              className="absolute inset-y-0 w-px bg-black/45"
+              style={{ left: `${mark}%` }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

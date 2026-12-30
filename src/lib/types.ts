@@ -20,6 +20,7 @@ export interface ClassMeta {
   color: string;
   bonusDescription: string;
   icon: string;
+  spritePath: string;
 }
 
 export interface BossDefinition {
@@ -70,6 +71,8 @@ export interface BattleLogEntry {
   eventType: BattleEventType;
   actorName: string;
   actorClass?: AvatarClass;
+  heroId?: string;
+  comboCount?: number;
   damageDelta: number; // negative = damage dealt to boss, positive = boss healed
   message: string;
   occurredAt: string;
