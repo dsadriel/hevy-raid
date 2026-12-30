@@ -2,7 +2,8 @@ import type { WorkoutInput } from "./types";
 
 const HEVY_API_BASE = "https://api.hevyapp.com";
 const HEVY_OAUTH_AUTHORIZE = "https://hevy.com/oauth/authorize";
-const HEVY_OAUTH_TOKEN = "https://api.hevyapp.com/oauth/token";
+const HEVY_OAUTH_TOKEN = "https://hevy.com/api/token";
+const HEVY_OAUTH_SCOPES = "read-workout read-exercise read-profile";
 
 export function buildHevyAuthorizeUrl(state: string): string {
   const clientId = process.env.HEVY_CLIENT_ID ?? "";
@@ -11,6 +12,7 @@ export function buildHevyAuthorizeUrl(state: string): string {
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
+    scope: HEVY_OAUTH_SCOPES,
     state,
   });
   return `${HEVY_OAUTH_AUTHORIZE}?${params.toString()}`;
