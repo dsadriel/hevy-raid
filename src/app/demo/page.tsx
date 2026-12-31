@@ -1,6 +1,5 @@
-import { RaidArena } from "@/components/RaidArena";
-import { INITIAL_DEMO_RAID } from "@/lib/demo-data";
+import { DeckGame } from "@/components/DeckGame";
 
 export default function DemoPage() {
-  return <RaidArena initialState={INITIAL_DEMO_RAID} isDemo />;
+  return <DeckGame />;
 }

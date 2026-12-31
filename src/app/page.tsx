@@ -19,7 +19,7 @@ export default function HomePage() {
             href="/demo"
             className="text-sm font-medium text-[#c9c2d1] transition hover:text-[#f4efe6]"
           >
-            Demo
+            Play demo
           </Link>
           <a
             href="/api/auth/hevy/login"
@@ -34,11 +34,12 @@ export default function HomePage() {
       <section className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-6">
           <h1 className="text-4xl font-bold leading-[1.1] tracking-tight text-[#f4efe6] sm:text-5xl">
-            Turn your Hevy workouts into weekly boss raids.
+            Turn your Hevy workouts into a roguelike card game.
           </h1>
           <p className="mt-5 max-w-md text-base leading-relaxed text-[#a8a0b2]">
-            Log your lifts like normal. Every set chips away at a 16-bit dungeon
-            boss, PRs land critical hits, and skipping leg day heals the enemy.
+            Push exercises become attacks, legs give you block, and pull draws
+            Superset combos. Skip leg day and you&apos;ll face four dungeon
+            bosses with zero defense.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -46,7 +47,7 @@ export default function HomePage() {
               href="/demo"
               className="btn-primary inline-flex h-11 items-center gap-2 px-5 text-sm"
             >
-              Play live demo
+              Play 4-floor demo
               <ArrowRight className="h-4 w-4" />
             </Link>
             <a
@@ -58,7 +59,7 @@ export default function HomePage() {
           </div>
 
           <p className="mt-5 text-xs text-[#7c7487]">
-            Read-only Hevy access. Solo or up to 10 friends in a party.
+            Read-only Hevy access. Zero AI training on your workouts.
           </p>
         </div>
 
@@ -77,18 +78,13 @@ export default function HomePage() {
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0e0c12]/90 to-transparent" />
               <div className="scanlines absolute inset-0 opacity-15" />
 
-              <div className="relative z-20">
-                <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                  <span className="font-pixel text-[10px] text-[#f4efe6]">
-                    {heroBoss.name}
-                  </span>
-                  <span className="font-pixel text-[9px] tabular-nums text-[#d6cfc4]">
-                    1,840 / 5,000
-                  </span>
-                </div>
-                <div className="h-3 w-full overflow-hidden rounded-full bg-black/70 ring-1 ring-white/20">
-                  <div className="h-full w-[37%] bg-[#dc4c4c]" />
-                </div>
+              <div className="relative z-20 flex items-center justify-between gap-2">
+                <span className="font-pixel text-[10px] text-[#f4efe6]">
+                  Floor 1 · {heroBoss.name}
+                </span>
+                <span className="rounded-full bg-[#dc4c4c]/90 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  Attacking 11
+                </span>
               </div>
 
               <div className="relative z-20 mt-4 flex items-end justify-around gap-3">
@@ -99,13 +95,13 @@ export default function HomePage() {
                     className="pixel-sprite h-28 w-auto object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.75)] transition-transform group-hover:-translate-y-1 sm:h-32"
                   />
                   <span className="mt-1 text-xs font-medium text-[#d6cfc4]">
-                    Alex
+                    Balanced PPL
                   </span>
                 </div>
 
                 <div className="flex flex-col items-center">
                   <div className="relative z-20 mb-2.5 w-fit max-w-[200px] rounded-lg bg-[#f6efe0] px-3 py-1 text-center text-xs font-medium text-[#1c1822] shadow-lg">
-                    Add 2.5 kg if you dare.
+                    Same weight as last week?
                     <div className="pointer-events-none absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-[#f6efe0]" />
                   </div>
                   <img
@@ -120,36 +116,36 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Editorial 3-step explanation (no boxed icon cards) */}
+      {/* Editorial 3-step explanation */}
       <section className="mt-20 grid gap-8 border-t border-[#f4efe6]/10 pt-12 md:grid-cols-3">
         <div>
           <p className="text-xs font-semibold text-[#e5a93c]">01</p>
           <h2 className="mt-2 text-base font-semibold text-[#f4efe6]">
-            Fair damage for every lifter
+            Your lifts build the deck
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-[#9e96a8]">
-            Damage scales with valid sets, volume against your own average, and
-            PR crits—so beginners pull real weight next to veterans.
+            Push builds attacks, Legs give block, Pull draws cards and weakens
+            the boss, and PR sets become golden 1.5× cards.
           </p>
         </div>
         <div>
           <p className="text-xs font-semibold text-[#e5a93c]">02</p>
           <h2 className="mt-2 text-base font-semibold text-[#f4efe6]">
-            Built for small gym crews
+            Superset &amp; Pump combos
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-[#9e96a8]">
-            Start solo right away or share one invite link with up to nine
-            friends. Boss HP scales cleanly with your party size.
+            Pair Push and Pull in the same turn to trigger a Superset (+50% on
+            your next card) while every card builds Pump damage.
           </p>
         </div>
         <div>
           <p className="text-xs font-semibold text-[#e5a93c]">03</p>
           <h2 className="mt-2 text-base font-semibold text-[#f4efe6]">
-            Don&apos;t skip leg day
+            4-floor boss gauntlet
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-[#9e96a8]">
-            Go five days without squats or hamstrings and the boss casts Chicken
-            Legs Curse to heal back 10% HP.
+            Clear Lord Plateau, Skipper of Legs, Sir Cardio, and Hydra of DOMS.
+            Draft a relic after every boss—or try the Zero-Legs Bench Bro deck.
           </p>
         </div>
       </section>
@@ -158,10 +154,10 @@ export default function HomePage() {
       <section className="mt-16 border-t border-[#f4efe6]/10 pt-12">
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold text-[#f4efe6]">
-            Four classes, assigned automatically
+            Play your training style
           </h2>
           <p className="text-sm text-[#9e96a8]">
-            Based on your last 30 days in Hevy
+            Auto-picked from your last 30 days in Hevy
           </p>
         </div>
 
